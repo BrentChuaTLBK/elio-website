@@ -13,7 +13,8 @@ try {
   const errors=[],calls=[];let settings={shop_name:'Elio',paused:false,payment_options:structuredClone(options),payment_options_revision:1,payment_note:'',contact_email:'shop@example.test',contact_phone:'09170000002',pickup_address:'Test kitchen',pickup_hours:'9 AM–6 PM',site_url:origin,delivery_window:'9 AM–6 PM',reminder_time:'08:00',production_weekdays:[0,1,2,3,4,5,6],fulfillment_weekdays:[0,1,2,3,4,5,6],nonproduction_dates:[],blocked_dates:[],delivery_blocked_dates:[]};
   const original={id:'payment-test',reference:'ELIO-PAYMENT-TEST',created_at:new Date().toISOString(),revision:1,buyer:{name:'Test customer',email:'buyer@example.test',phone:'09170000003'},items:[{name:'Signature Trio',quantity:1,unit_price_cents:90000,line_total_cents:90000,selection_labels:[]}],subtotal_cents:90000,discount_cents:0,delivery_cents:0,total_cents:90000,method:'pickup',fulfillment_date:'2026-10-01',payment_status:'awaiting_payment',fulfillment_status:'pending_confirmation',payment_deadline:new Date(Date.now()+900000).toISOString(),payment_options:structuredClone(options),payment_note:'',payment_instructions:'Accepted Payment Methods:\n\n'+options.map(o=>[o.label,o.account_name,o.account_number].join('\n')).join('\n\n'),pickup_address:'Test kitchen',pickup_hours:'9 AM–6 PM',history:[]};
   let order=structuredClone(original);
-  const ctx=await browser.newContext({viewport:{width,height:1100},hasTouch:width<500,serviceWorkers:'block'});
+  const height=width===320?568:width===390?844:1100;
+  const ctx=await browser.newContext({viewport:{width,height},hasTouch:width<500,serviceWorkers:'block'});
   await ctx.addInitScript(()=>{window.__copied=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{if(window.__clipboardFail)throw Error('blocked');window.__copied.push(text);}},configurable:true});});
   await ctx.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
@@ -44,6 +45,12 @@ try {
   const method=name=>panel.getByRole('radio',{name,exact:true});
   const amount=panel.getByRole('textbox',{name:'Amount to pay',exact:true});
   await details.waitFor();
+  const clock=page.getByRole('timer');assert.match(await clock.innerText(),/^\d{2}:\d{2}$/);assert.equal(await clock.getAttribute('aria-live'),'off');
+  const countdown=page.locator('[data-payment-countdown]');assert.match(await countdown.innerText(),/upload your receipt by.*PHT/i);
+  const clockBox=await countdown.boundingBox(),summaryBox=await page.locator('.order-details').boundingBox();
+  const digits=await clock.boundingBox();assert(digits.y>=0&&digits.y+digits.height<=height,'The full countdown is visible on opening an order link');
+  if(width<=950)assert(clockBox.y+clockBox.height<summaryBox.y,'The payment deadline precedes the order summary on smaller screens');
+  else assert(clockBox.x>=summaryBox.x+summaryBox.width,'The timer sits with the payment options on desktop');
   assert.equal(await panel.getByRole('radio').count(),3);
   assert.equal(await method('GCash').isChecked(),true);
   assert.equal(await amount.inputValue(),'900.00');
@@ -79,7 +86,8 @@ try {
   assert.match(await panel.locator('.payment-copy-status').innerText(),/selected/);
   assert.equal(await details.getByRole('textbox',{name:'Account number'}).evaluate(input=>input.value.slice(input.selectionStart,input.selectionEnd)),'001234567890');
   await page.getByRole('button',{name:'Submit payment proof',exact:true}).click();await page.getByRole('heading',{name:'Your payment is under review',exact:true}).waitFor();assert.equal(await page.locator('.payment-options').count(),0);
-  for(const changes of [{payment_status:'paid'},{fulfillment_status:'expired'},{refund_label:true},{uploads_paused:true,payment_seconds_remaining:600}]){order={...original,...changes};await page.reload();await page.locator('.order-title').waitFor();assert.equal(await page.locator('.payment-option').count(),0);assert.equal(await page.locator('#proof-form').count(),0);}
+  assert.equal(await clock.count(),0);
+  for(const changes of [{payment_status:'paid'},{payment_status:'rejected'},{fulfillment_status:'expired'},{fulfillment_status:'completed'},{refund_label:true},{uploads_paused:true,payment_seconds_remaining:600}]){order={...original,...changes};await page.reload();await page.locator('.order-title').waitFor();assert.equal(await page.locator('.payment-option').count(),0);assert.equal(await page.locator('#proof-form').count(),0);assert.equal(await clock.count(),0);}
   order={...original};delete order.payment_options;await page.reload();await details.waitFor();assert.equal(await details.count(),1);assert.equal(await panel.getByRole('radio').count(),3);await method('BDO').check();assert.equal(await details.getByRole('textbox',{name:'Account number'}).inputValue(),'001234567890');
   // The same email URL resolves the current courier link on every visit.
   const trackingPage=origin+'/order.html#order=payment-test&token=fixture-token&section=tracking';
@@ -126,7 +134,7 @@ try {
   await page.getByRole('button',{name:'Save shop settings',exact:true}).click();
   assert.equal(await page.locator('.payment-option-editor').first().locator('details').evaluate(el=>el.open),true);
   order={...original,payment_options:structuredClone(settings.payment_options)};await page.goto(origin+'/order.html#order=payment-test');await method('Maya').check();await details.getByRole('heading',{name:'Maya',exact:true}).waitFor();assert.equal(await panel.getByRole('radio').count(),4);assert.equal(await details.count(),1);assert.equal(await details.getByText('Use your order reference.').count(),1);
-  order={...order,order_source:'direct',payment_deadline:null,payment_seconds_remaining:null};await page.reload();await page.locator('#proof-form').waitFor();assert.match(await page.locator('#app').textContent(),/link stays open/i);assert.doesNotMatch(await page.locator('#app').textContent(),/deadline has passed/i);
+  order={...order,order_source:'direct',payment_deadline:null,payment_seconds_remaining:null};await page.reload();await page.locator('#proof-form').waitFor();assert.match(await page.locator('#app').textContent(),/link stays open/i);assert.doesNotMatch(await page.locator('#app').textContent(),/deadline has passed/i);assert.equal(await clock.count(),0);
   for(const [charge,expected] of [
    [{state:'pending',recipient:'elio',fee_cents:null},/To be confirmed.*Pay Elio/],
    [{state:'courier',recipient:'courier',fee_cents:20000},/200.00.*Pay courier directly/],
@@ -136,6 +144,52 @@ try {
    if(charge.state==='quoted'){assert.equal(await amount.inputValue(),'200.00');await method('BDO').check();assert.equal(await details.getByRole('textbox',{name:'Account number'}).inputValue(),'001234567890');}
    else assert.equal(await panel.count(),0);
    assert.match(await page.locator('#app').textContent(),expected);assert.equal(await page.locator('#proof-form').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+
+  if(width===390){
+    const timed=await ctx.newPage();
+    timed.on('pageerror',error=>errors.push(error.message));
+    await timed.clock.install({time:new Date('2032-01-03T08:00:00Z')});
+    await timed.clock.pauseAt(new Date('2032-01-03T08:00:01Z'));
+    const timer=timed.getByRole('timer'),refresh=async()=>{
+      await timed.locator('#refresh-order').click();
+      await timed.waitForFunction(()=>document.querySelector('#refresh-order')?.disabled===false);
+    };
+    order={...original,order_source:'website',payment_seconds_remaining:302};
+    await timed.goto(origin+'/order.html#order=payment-test');
+    await timer.waitFor();
+    assert.equal(await timer.textContent(),'05:02','The remaining time comes from the server even with a wrong device clock');
+    const stamp=await timed.locator('[data-payment-countdown] time').getAttribute('datetime');
+    assert.equal(stamp,original.payment_deadline);
+    const before=calls.filter(c=>c.action==='get_order').length;
+    await timed.clock.fastForward(3000);
+    assert.equal(await timer.textContent(),'04:59');
+    assert(await timed.locator('[data-payment-countdown].is-soon').count());
+    assert.equal(calls.filter(c=>c.action==='get_order').length,before,'Ticks do not fetch order details');
+    order={...order,payment_seconds_remaining:299};
+    await timed.reload();await timer.waitFor();
+    assert.equal(await timer.textContent(),'04:59','Refreshing does not restart the window');
+    await timed.getByRole('radio',{name:'BDO',exact:true}).check();
+    await timed.locator('[name=payment_reference]').fill('RETURN-TEST');
+    await timed.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+    await timed.clock.fastForward(58000);
+    order={...order,payment_seconds_remaining:241};
+    await timed.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});
+    await timed.waitForFunction(()=>!document.querySelector('#refresh-order')?.disabled&&document.querySelector('[role=timer]')?.textContent==='04:01');
+    assert(await timed.getByRole('radio',{name:'BDO',exact:true}).isChecked());
+    assert.equal(await timed.locator('[name=payment_reference]').inputValue(),'RETURN-TEST');
+    order={...order,uploads_paused:true,payment_seconds_remaining:241};await refresh();
+    assert.equal(await timer.count(),0);await timed.getByText('Payment-proof uploads are paused for maintenance.',{exact:true}).waitFor();
+    order={...order,uploads_paused:false,payment_deadline:new Date(Date.parse(stamp)+60000).toISOString(),payment_seconds_remaining:2};
+    await refresh();assert.equal(await timer.textContent(),'00:02');
+    assert.equal(await timed.locator('[data-payment-countdown] time').getAttribute('datetime'),order.payment_deadline);
+    order={...order,fulfillment_status:'expired',payment_status:'cancelled',payment_seconds_remaining:0};
+    await timed.clock.fastForward(2050);
+    assert.equal(await timer.textContent(),'00:00');assert(await timed.locator('#proof-form [type=submit]').isDisabled());
+    assert(!await timed.locator('.payment-options').isVisible());
+    await timed.clock.fastForward(1100);await timed.getByRole('heading',{name:'Order closed',exact:true}).waitFor();
+    assert.equal(await timer.count(),0);assert.equal(await timed.locator('#proof-form').count(),0);
+    await timed.close();
+  }
   assert.deepEqual(errors,[]);assert.equal(calls.filter(c=>c.action==='mock_upload').length,1);await ctx.close();console.log(`PASS payment method switching, receipt preservation, copy, delivery fee and admin payment methods at ${width}px`);
  }
 }finally{await browser.close();}
