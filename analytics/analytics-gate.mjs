@@ -42,7 +42,7 @@ function admitted(v){return Number.isSafeInteger(v?.until)&&v.until*1000>Date.no
 async function verify(fetcher,access,op) {
  const project=projects[op==='combined'?1-access.source:access.source];
  const r=await fetcher(project.url+'/functions/v1/kitchen-owner-reports/'+op,{
-  method:'POST',redirect:'error',signal:AbortSignal.timeout(23000),
+  method:'POST',redirect:'manual',signal:AbortSignal.timeout(23000),
   headers:{apikey:project.key,'Content-Type':'application/json',Authorization:'Bearer '+access.ticket},body:'{}'
  });
  if(r.status===401||r.status===403)return null;

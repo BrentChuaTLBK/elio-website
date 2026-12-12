@@ -1,0 +1,16 @@
+{
+  "name": "elio-owner-analytics",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-19",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "analytics.eliocheesecakes.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}
