@@ -8,9 +8,13 @@
   "assets": {
     "directory": "./.release",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index", "/index.html", "/order", "/order.html", "/order/", "/story", "/story.html", "/story/", "/flavors", "/flavors.html", "/flavors/", "/box", "/box.html", "/box/"]
+    "run_worker_first": ["/", "/index", "/index.html", "/order", "/order.html", "/order/", "/story", "/story.html", "/story/", "/flavors", "/flavors.html", "/flavors/", "/box", "/box.html", "/box/", "/owner-api/*", "/robots.txt"]
   },
   "routes": [
+    {
+      "pattern": "analytics.eliocheesecakes.com",
+      "custom_domain": true
+    },
     {
       "pattern": "eliocheesecakes.com",
       "custom_domain": true

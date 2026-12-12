@@ -1,3 +1,4 @@
+import {analytics} from './analytics-gate.mjs';
 import {config} from './dist/assets/admin/config.js';
 import {readPublishedPhotos,sharePhotoSlots,websitePhotoUrl,websiteSharePath} from './dist/assets/website-photo-slots.js';
 import {publicPage,renderPhotoPage} from './lib/public-photo-page.mjs';
@@ -40,6 +41,7 @@ export function createPhotoWorker(fetcher = fetch) {
 
  return {
   async fetch(request, env) {
+   if (new URL(request.url).hostname === 'analytics.eliocheesecakes.com') return analytics(request,fetcher);
    const url = new URL(request.url), path = publicPage(url.pathname);
    if (!path || !['GET','HEAD'].includes(request.method)) return env.ASSETS.fetch(request);
    // A dashboard photo can change independently of the static file's ETag.
