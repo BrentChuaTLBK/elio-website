@@ -78,6 +78,9 @@ export async function analytics(req,fetcher=fetch) {
    return response(null,204,{'Set-Cookie':cookie(body.source+'.'+body.ticket,age)});
   }
   const root=path==='/'||path==='/index.html'||path==='/index';
+  // A PKCE return can only load the sign-in UI. A fresh server-side owner check
+  // is still required before a dashboard cookie can be issued or data returned.
+  if(read&&path==='/auth/callback')return page(accessPage,true,false);
   if(root&&read&&url.search==='?signed-out')return page(accessPage,true,true);
   if(root&&req.method==='HEAD')return response(null,200,{'Content-Type':'text/html'});
   const api=path==='/owner-api/data';
